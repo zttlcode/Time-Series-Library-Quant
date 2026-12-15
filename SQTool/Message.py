@@ -127,7 +127,8 @@ def QQmail(msg, mail_list_qq):
         新浪邮箱：smtp.sina.com
         126邮箱：smtp.126.com
         """
-        server = smtplib.SMTP_SSL('smtp.qq.com', 465)
+        import ssl
+        server = smtplib.SMTP_SSL("smtp.qq.com", 465, timeout=25, context=ssl.create_default_context())
         server.login(from_addr, MyPass)
         server.sendmail(from_addr, to_addr, msg.as_string())
         server.quit()

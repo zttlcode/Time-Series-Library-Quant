@@ -1,18 +1,48 @@
 from configparser import ConfigParser
+from pathlib import Path
 import requests
 import json
 import pandas as pd
 import platform
 
 
+_LINUX_CONFIG = Path(__file__).resolve().parents[1] / "Configs" / "config_prd.ini"
+
+
+_daily_paths = {}
+
+
+def set_daily_paths(root, strategy=None):
+    """只在当前进程切换数据目录，避免运行期间改写仓库内的 ini。"""
+    global _daily_paths
+    root = Path(root).resolve()
+    base = str(root) + "/"
+    overrides = {("sqt", "quantdata_path"): base,
+                 ("sqt", "asset_code"): base + "asset_code/"}
+    names = {"live_bar": "live", "live_bar_index": "live_index",
+             "trade_point_backtest_ts": "trade_point_backTest_ts"}
+    for item in ("indicator_signal", "market_condition_live", "live_to_ts", "inference_live",
+                 "trade_point_live_fuzzy_ma", "trade_point_live_tea_radical_nature"):
+        names[item] = item
+    for kind in ("current", "history"):
+        folder = f"position_{kind}Orders"
+        names[folder.lower()] = folder + ("_" + strategy if strategy else "")
+    for item, folder in names.items():
+        overrides["sqdata", item] = base + folder + "/"
+    _daily_paths = overrides
+
+
 def read_config(section, item):
+    key = (section.lower(), item.lower())
+    if key in _daily_paths:
+        return _daily_paths[key]
     cp = ConfigParser()
     # 这里必须写绝对路径，如果写相对路径，会去找调用这个函数的python文件的相对路径，而不是当前文件的相对路径
     sys_platform = platform.platform().lower()
     if 'windows' in sys_platform:
         path = "D:\\github\\Time-Series-Library-Quant\\Configs\\config.ini"
     else:
-        path = "/home/z/data/github/Time-Series-Library-Quant/Configs/config_prd.ini"
+        path = _LINUX_CONFIG
     cp.read(path, encoding='utf-8')
     return cp.get(section, item)
 
@@ -24,7 +54,7 @@ def write_config(section, item, value):
     if 'windows' in sys_platform:
         path = "D:\\github\\Time-Series-Library-Quant\\Configs\\config.ini"
     else:
-        path = "/home/z/data/github/Time-Series-Library-Quant/Configs/config_prd.ini"
+        path = _LINUX_CONFIG
     cp.read(path, encoding='utf-8')
     cp.set(section, item, value)
     with open(path, "w") as configfile:

@@ -395,6 +395,10 @@ def _undo_sell(symbol, timeframe, strategy_name):
     # 最近一次卖出的 key 是最大时间戳
     last_key = max(history.keys())
     order = history.pop(last_key)
+    # Never undo an independently settled risk exit as a model rejection.
+    if order.get("exitReason") in ("atr", "tea_profit", "manual"):
+        log.warning(f"{symbol} 已按风控清仓，不恢复历史订单")
+        return False
 
     # 去掉 sell() 添加的字段，恢复为纯买入状态
     order.pop('closePrice', None)
@@ -419,7 +423,7 @@ def _undo_sell(symbol, timeframe, strategy_name):
     return True
 
 
-def run_live_get_pred(strategy_name):
+def run_live_get_pred(strategy_name, queue=None, *, by_symbol=False):
     log.info(f"========== run_live_get_pred({strategy_name}) 开始 ==========")
     # ===== 本地 CSV 目录 =====
     local_live_dir = SQTools.read_config("SQData", "live_to_ts")
@@ -559,6 +563,8 @@ def run_live_get_pred(strategy_name):
                     log.info(f"  [{symbol}] 仓位恢复成功，策略下次运行将视为持仓中")
                 else:
                     log.error(f"  [{symbol}] 仓位恢复失败！请手动检查")
+                    if queue is not None:
+                        raise RuntimeError(f"{symbol} 仓位恢复失败")
             pred_live_symbols_to_delete.add(symbol)
             continue
 
@@ -610,13 +616,16 @@ def run_live_get_pred(strategy_name):
         content_str = "<br>".join(
             msg for msgs in temp_result_dict.values() for msg in msgs
         )
-    mail_msg = Message.build_msg_text_no_entity(strategy_name, content_str)
-    mail_list_qq = "mail_list_qq_d"
-    res = Message.QQmail(mail_msg, mail_list_qq)
-    if res:
-        log.info("消息发送成功")
+    if queue is not None:
+        # Keep the symbol as structured data until the final delivery filter.
+        queue(strategy_name, temp_result_dict if by_symbol else content_str)
     else:
-        log.error("消息发送失败")
+        mail_msg = Message.build_msg_text_no_entity(strategy_name, content_str)
+        res = Message.QQmail(mail_msg, "mail_list_qq_d")
+        if res:
+            log.info("消息发送成功")
+        else:
+            log.error("消息发送失败")
 
     # 1、删除已消费的 live_to_ts CSV
     for f in csv_files_to_delete:
@@ -642,6 +651,10 @@ def run_live_get_pred(strategy_name):
     for key in final_position_keys_to_delete:
         file_path = os.path.join(position_dir, f"position_{key}.json")
 
+        if strategy_name == "tea_radical_nature":
+            # Tea divergence candidates never create a provisional order.
+            # A rejected repeat must not remove a previously accepted entry.
+            continue
         if os.path.exists(file_path):
             try:
                 os.remove(file_path)

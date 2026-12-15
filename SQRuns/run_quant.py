@@ -8,6 +8,9 @@ import numpy as np
 import pandas as pd
 import SQTool.Tools as SQTool
 
+
+_CHECKPOINTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "checkpoints")
+
 def run_train(train_set_filepath, model_id, model_name, feature_plan_name):
     fix_seed = 2021
     random.seed(fix_seed)
@@ -36,7 +39,7 @@ def run_train(train_set_filepath, model_id, model_name, feature_plan_name):
     parser.add_argument('--target', type=str, default='OT', help='target feature in S or MS task')
     parser.add_argument('--freq', type=str, default='d',
                         help='freq for time features encoding, options:[s:secondly, t:minutely, h:hourly, d:daily, b:business days, w:weekly, m:monthly], you can also use more detailed freq like 15min or 3h')
-    parser.add_argument('--checkpoints', type=str, default='./checkpoints/', help='location of model checkpoints')
+    parser.add_argument('--checkpoints', type=str, default=_CHECKPOINTS, help='location of model checkpoints')
 
     # forecasting task
     # seq_len 跟步长一致
@@ -251,7 +254,7 @@ def run_predict(pred_set_filepath, model_id, model_name, time_point_step, asset_
     parser.add_argument('--target', type=str, default='OT', help='target feature in S or MS task')
     parser.add_argument('--freq', type=str, default='d',
                         help='freq for time features encoding, options:[s:secondly, t:minutely, h:hourly, d:daily, b:business days, w:weekly, m:monthly], you can also use more detailed freq like 15min or 3h')
-    parser.add_argument('--checkpoints', type=str, default='../checkpoints/', help='location of model checkpoints')
+    parser.add_argument('--checkpoints', type=str, default=_CHECKPOINTS, help='location of model checkpoints')
 
     # forecasting task
     parser.add_argument('--seq_len', type=int, default=time_point_step, help='input sequence length')
